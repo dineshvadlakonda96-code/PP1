@@ -1,0 +1,57 @@
+name: JMeter Performance Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  jmeter-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Install Apache JMeter 5.6.3 & Plugins
+        run: |
+          # 1. Download Apache JMeter 5.6.3
+          HOST="archive.apache.org"
+          DIR="dist/jmeter/binaries"
+          FILE="apache-jmeter-5.6.3.tgz"
+          curl -fSLO "https://${HOST}/${DIR}/${FILE}"
+          tar -xzf "${FILE}"
+
+          # 2. Download JMeter Plugins Manager & CmdRunner
+          PM_HOST="jmeter-plugins.org"
+          curl -fSL "https://${PM_HOST}/get/" -o ./apache-jmeter-5.6.3/lib/ext/jmeter-plugins-manager.jar
+
+          MVN_HOST="repo1.maven.org"
+          MVN_PATH="maven2/kg/apc/cmdrunner/2.3/cmdrunner-2.3.jar"
+          curl -fSL "https://${MVN_HOST}/${MVN_PATH}" -o ./apache-jmeter-5.6.3/lib/cmdrunner-2.3.jar
+
+          # 3. Install Custom Thread Groups (UltimateThreadGroup)
+          java -cp ./apache-jmeter-5.6.3/lib/ext/jmeter-plugins-manager.jar org.jmeterplugins.repository.PluginManagerCMDInstaller
+          ./apache-jmeter-5.6.3/bin/PluginsManagerCMD.sh install jpgc-casutg
+
+      - name: Run JMeter Test
+        run: |
+          ./apache-jmeter-5.6.3/bin/jmeter -n \
+            -t Scripts/LoadTest.jmx \
+            -l results.jtl \
+            -e -o html-report
+
+      - name: Upload JMeter Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jmeter-test-results
+          path: |
+            results.jtl
+            html-report/
